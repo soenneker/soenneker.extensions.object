@@ -19,7 +19,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Soenneker.Dtos.StreetAddress" Version="11.0.560" />
+        <PackageReference Include="Soenneker.Dtos.StreetAddress" Version="11.0.561" />
         <PackageReference Include="Soenneker.Tests.Attributes.Local" Version="11.0.207" />
         <PackageReference Include="Soenneker.Tests.Benchmark" Version="11.0.275" />
         <PackageReference Include="Soenneker.Tests.HostedUnit" Version="11.0.428" />
