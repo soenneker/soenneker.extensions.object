@@ -36,7 +36,11 @@ public static partial class ObjectExtension
         if (element.ValueKind != JsonValueKind.Object)
             throw new ArgumentException("The value must serialize as a JSON object.", nameof(obj));
 
-        using var builder = new PooledStringBuilder();
+        if (element.GetPropertyCount() == 0)
+            return string.Empty;
+
+        Span<char> initial = stackalloc char[256];
+        using var builder = new PooledStringBuilder(initial);
         foreach (JsonProperty property in element.EnumerateObject())
         {
             builder.Append(builder.Length == 0 ? '?' : '&');
@@ -47,6 +51,8 @@ public static partial class ObjectExtension
             {
                 JsonValueKind.String => property.Value.GetString()!,
                 JsonValueKind.Null => string.Empty,
+                JsonValueKind.True => "true",
+                JsonValueKind.False => "false",
                 _ => property.Value.GetRawText()
             };
             builder.Append(Uri.EscapeDataString(value));
