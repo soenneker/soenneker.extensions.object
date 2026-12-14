@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Diagnostics.Contracts;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -31,33 +32,80 @@ public static partial class ObjectExtension
         if (obj is null)
             return string.Empty;
 
-        JsonElement element = JsonUtil.SerializeToElement(obj, typeInfo);
-
-        if (element.ValueKind != JsonValueKind.Object)
+        byte[] json = JsonUtil.SerializeToUtf8Bytes(obj, typeInfo);
+        scoped Utf8JsonReader reader = new Utf8JsonReader(json, new JsonReaderOptions { MaxDepth = typeInfo.Options.MaxDepth });
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
             throw new ArgumentException("The value must serialize as a JSON object.", nameof(obj));
 
-        if (element.GetPropertyCount() == 0)
-            return string.Empty;
-
         Span<char> initial = stackalloc char[256];
-        using var builder = new PooledStringBuilder(initial);
-        foreach (JsonProperty property in element.EnumerateObject())
+        var builder = new PooledStringBuilder(initial);
+        try
         {
-            builder.Append(builder.Length == 0 ? '?' : '&');
-            builder.Append(Uri.EscapeDataString(property.Name));
-            builder.Append('=');
-
-            string value = property.Value.ValueKind switch
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
-                JsonValueKind.String => property.Value.GetString()!,
-                JsonValueKind.Null => string.Empty,
-                JsonValueKind.True => "true",
-                JsonValueKind.False => "false",
-                _ => property.Value.GetRawText()
-            };
-            builder.Append(Uri.EscapeDataString(value));
+                builder.Append(builder.Length == 0 ? '?' : '&');
+                AppendString(ref builder, ref reader);
+                builder.Append('=');
+
+                reader.Read();
+                if (reader.TokenType == JsonTokenType.String)
+                    AppendString(ref builder, ref reader);
+                else if (reader.TokenType != JsonTokenType.Null)
+                {
+                    // Preserve the exact JSON representation of numbers, arrays and nested objects.
+                    int start = (int)reader.TokenStartIndex;
+                    reader.Skip();
+                    AppendEscaped(ref builder, json.AsSpan(start, (int)reader.BytesConsumed - start));
+                }
+            }
+
+            if (reader.Read())
+                throw new JsonException();
+
+            return builder.ToString();
+        }
+        finally
+        {
+            builder.Dispose();
+        }
+    }
+
+    private static void AppendString(ref PooledStringBuilder builder, ref Utf8JsonReader reader)
+    {
+        if (!reader.ValueIsEscaped)
+        {
+            AppendEscaped(ref builder, reader.ValueSpan);
+            return;
         }
 
-        return builder.ToString();
+        int size = reader.ValueSpan.Length;
+        byte[]? rented = null;
+        Span<byte> bytes = size <= 512 ? stackalloc byte[size] : (rented = ArrayPool<byte>.Shared.Rent(size));
+        try
+        {
+            int written = reader.CopyString(bytes);
+            AppendEscaped(ref builder, bytes[..written]);
+        }
+        finally
+        {
+            if (rented != null)
+            {
+                bytes[..size].Clear();
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+        }
+    }
+
+    private static void AppendEscaped(ref PooledStringBuilder builder, scoped ReadOnlySpan<byte> utf8)
+    {
+        const string hex = "0123456789ABCDEF";
+        foreach (byte b in utf8)
+        {
+            char c = (char)b;
+            if (char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '~')
+                builder.Append(c);
+            else
+                builder.Append('%', hex[b >> 4], hex[b & 15]);
+        }
     }
 }
