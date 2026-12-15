@@ -28,5 +28,5 @@ public class UserDto
 
     public List<PermissionDto>? Permissions { get; set; }
 
-    public StreetAddress Address { get; set; }
+    public StreetAddress Address { get; set; } = default!;
 }
