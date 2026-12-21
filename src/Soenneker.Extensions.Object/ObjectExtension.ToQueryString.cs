@@ -33,10 +33,32 @@ public static partial class ObjectExtension
         if (obj is null)
             return string.Empty;
 
-        byte[] json = JsonUtil.SerializeToUtf8Bytes(obj, typeInfo);
-        scoped Utf8JsonReader reader = new Utf8JsonReader(json, new JsonReaderOptions { MaxDepth = typeInfo.Options.MaxDepth });
+        JsonSerializerOptions options = typeInfo.Options;
+        if (options.WriteIndented || options.Encoder is not null || options.MaxDepth is not (0 or 64))
+            return BuildQuery(JsonUtil.SerializeToUtf8Bytes(obj, typeInfo), options.MaxDepth);
+
+        QueryJsonBuffer buffer = _queryBuffer ?? new QueryJsonBuffer();
+        _queryBuffer = null;
+        try
+        {
+            JsonSerializer.Serialize(buffer.Writer, obj, typeInfo);
+            return BuildQuery(buffer.WrittenSpan, options.MaxDepth);
+        }
+        finally
+        {
+            buffer.Reset();
+            _queryBuffer = buffer;
+        }
+    }
+
+    [ThreadStatic]
+    private static QueryJsonBuffer? _queryBuffer;
+
+    private static string BuildQuery(ReadOnlySpan<byte> json, int maxDepth)
+    {
+        scoped Utf8JsonReader reader = new Utf8JsonReader(json, new JsonReaderOptions { MaxDepth = maxDepth });
         if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
-            throw new ArgumentException("The value must serialize as a JSON object.", nameof(obj));
+            throw new ArgumentException("The value must serialize as a JSON object.", "obj");
 
         Span<char> initial = stackalloc char[256];
         var builder = new PooledStringBuilder(initial);
@@ -56,7 +78,7 @@ public static partial class ObjectExtension
                     // Preserve the exact JSON representation of numbers, arrays and nested objects.
                     int start = (int)reader.TokenStartIndex;
                     reader.Skip();
-                    AppendEscaped(ref builder, json.AsSpan(start, (int)reader.BytesConsumed - start));
+                    AppendEscaped(ref builder, json.Slice(start, (int)reader.BytesConsumed - start));
                 }
             }
 
@@ -101,10 +123,17 @@ public static partial class ObjectExtension
 
     private static void AppendEscaped(ref PooledStringBuilder builder, scoped ReadOnlySpan<byte> utf8)
     {
-        if (utf8.Length >= 16 && !utf8.ContainsAnyExcept(_unreserved))
+        if (utf8.Length >= 16)
         {
-            Ascii.ToUtf16(utf8, builder.AppendSpan(utf8.Length), out _);
-            return;
+            int count = utf8.IndexOfAnyExcept(_unreserved);
+            if (count < 0)
+                count = utf8.Length;
+
+            if (count >= 16)
+            {
+                Ascii.ToUtf16(utf8[..count], builder.AppendSpan(count), out _);
+                utf8 = utf8[count..];
+            }
         }
 
         const string hex = "0123456789ABCDEF";

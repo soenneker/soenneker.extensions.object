@@ -45,6 +45,19 @@ public class QueryStringTests
         Action action = () => new QueryModel().ToQueryString(null!);
         action.Should().Throw<ArgumentNullException>();
     }
+
+    [Test]
+    public void ToQueryString_reuses_buffer_after_large_values_and_invalid_roots()
+    {
+        var context = QueryStringJsonContext.Default;
+        var model = new QueryModel { Name = new string('x', 65536) + "!\u00e9" };
+        model.ToQueryString(context.QueryModel).Should().Be("?name%26key=" + new string('x', 65536) + "%21%C3%A9&enabled=false&amount=0&explicitNull=");
+
+        Action invalid = () => 1.ToQueryString(context.Int32);
+        invalid.Should().Throw<ArgumentException>().WithParameterName("obj");
+
+        new QueryModel { Name = "a" }.ToQueryString(context.QueryModel).Should().Be("?name%26key=a&enabled=false&amount=0&explicitNull=");
+    }
 }
 
 public sealed class QueryModel
