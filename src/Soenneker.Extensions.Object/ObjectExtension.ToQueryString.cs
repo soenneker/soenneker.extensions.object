@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Text;
 using System.Diagnostics.Contracts;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -96,8 +97,16 @@ public static partial class ObjectExtension
         }
     }
 
+    private static readonly SearchValues<byte> _unreserved = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~"u8);
+
     private static void AppendEscaped(ref PooledStringBuilder builder, scoped ReadOnlySpan<byte> utf8)
     {
+        if (utf8.Length >= 16 && !utf8.ContainsAnyExcept(_unreserved))
+        {
+            Ascii.ToUtf16(utf8, builder.AppendSpan(utf8.Length), out _);
+            return;
+        }
+
         const string hex = "0123456789ABCDEF";
         foreach (byte b in utf8)
         {
