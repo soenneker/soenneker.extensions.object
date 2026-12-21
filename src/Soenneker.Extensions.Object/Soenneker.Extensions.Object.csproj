@@ -46,6 +46,6 @@
         <PackageReference Include="Soenneker.Constants.Auth" Version="11.0.638" />
         <PackageReference Include="Soenneker.Extensions.Type" Version="11.0.741" />
         <PackageReference Include="Soenneker.Utils.Json" Version="11.0.2868" />
-        <PackageReference Include="Soenneker.Utils.PooledStringBuilders" Version="11.0.53" />
+        <PackageReference Include="Soenneker.Utils.PooledStringBuilders" Version="11.0.54" />
     </ItemGroup>
 </Project>
