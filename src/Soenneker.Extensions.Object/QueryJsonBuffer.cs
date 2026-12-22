@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace Soenneker.Extensions.Object;
@@ -9,6 +10,7 @@ internal sealed class QueryJsonBuffer : IBufferWriter<byte>
     private readonly byte[] _initial = new byte[512];
     private byte[] _bytes;
     private int _written;
+    private ConditionalWeakTable<JsonSerializerOptions, Utf8JsonWriter>? _configuredWriters;
 
     internal Utf8JsonWriter Writer { get; }
     internal ReadOnlySpan<byte> WrittenSpan => _bytes.AsSpan(0, _written);
@@ -17,6 +19,23 @@ internal sealed class QueryJsonBuffer : IBufferWriter<byte>
     {
         _bytes = _initial;
         Writer = new Utf8JsonWriter(this, new JsonWriterOptions { MaxDepth = 64 });
+    }
+
+    // Each writer targets this thread's buffer. Weak keys let transient serializer settings expire.
+    internal Utf8JsonWriter GetConfiguredWriter(JsonSerializerOptions options)
+    {
+        _configuredWriters ??= new ConditionalWeakTable<JsonSerializerOptions, Utf8JsonWriter>();
+        return _configuredWriters.GetOrAdd(options, static (settings, buffer) =>
+            new Utf8JsonWriter(buffer, new JsonWriterOptions
+            {
+                Encoder = settings.Encoder,
+                Indented = settings.WriteIndented,
+                IndentCharacter = settings.IndentCharacter,
+                IndentSize = settings.IndentSize,
+                NewLine = settings.NewLine,
+                MaxDepth = settings.MaxDepth == 0 ? 64 : settings.MaxDepth,
+                SkipValidation = true
+            }), this);
     }
 
     public void Advance(int count)
@@ -44,10 +63,10 @@ internal sealed class QueryJsonBuffer : IBufferWriter<byte>
 
     public Span<byte> GetSpan(int sizeHint = 0) => GetMemory(sizeHint).Span;
 
-    internal void Reset()
+    internal void Reset(Utf8JsonWriter writer)
     {
-        Writer.Flush();
-        Writer.Reset(this);
+        writer.Flush();
+        writer.Reset(this);
         ReturnBuffer();
         _bytes = _initial;
         _written = 0;

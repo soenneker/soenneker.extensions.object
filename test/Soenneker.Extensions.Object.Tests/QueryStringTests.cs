@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using AwesomeAssertions;
 
@@ -7,6 +8,27 @@ namespace Soenneker.Extensions.Object.Tests;
 
 public class QueryStringTests
 {
+    [Test]
+    public void ToQueryString_preserves_nested_formatting_when_switching_writer_options()
+    {
+        var indented = new QueryStringJsonContext(new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            IndentCharacter = '\t',
+            IndentSize = 1,
+            NewLine = "\n",
+            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+        });
+        var compact = new QueryStringJsonContext(new JsonSerializerOptions { MaxDepth = 8 });
+        var model = new QueryModel { Values = [1, 2] };
+        for (int i = 0; i < 3; i++)
+        {
+            model.ToQueryString(indented.QueryModel).Should().Contain("&Values=%5B%0A%09%091%2C%0A%09%092%0A%09%5D");
+            model.ToQueryString(compact.QueryModel).Should().Contain("&Values=%5B1%2C2%5D");
+            model.ToQueryString(QueryStringJsonContext.Default.QueryModel).Should().Contain("&values=%5B1%2C2%5D");
+        }
+    }
+
     [Test]
     public void ToQueryString_encodes_runs_between_long_plain_segments()
     {

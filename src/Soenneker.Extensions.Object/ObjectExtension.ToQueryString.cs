@@ -34,19 +34,21 @@ public static partial class ObjectExtension
             return string.Empty;
 
         JsonSerializerOptions options = typeInfo.Options;
-        if (options.WriteIndented || options.Encoder is not null || options.MaxDepth is not (0 or 64))
+        bool configured = options.WriteIndented || options.Encoder is not null || options.MaxDepth is not (0 or 64);
+        if (configured && !options.IsReadOnly)
             return BuildQuery(JsonUtil.SerializeToUtf8Bytes(obj, typeInfo), options.MaxDepth);
 
         QueryJsonBuffer buffer = _queryBuffer ?? new QueryJsonBuffer();
+        Utf8JsonWriter writer = configured ? buffer.GetConfiguredWriter(options) : buffer.Writer;
         _queryBuffer = null;
         try
         {
-            JsonSerializer.Serialize(buffer.Writer, obj, typeInfo);
+            JsonSerializer.Serialize(writer, obj, typeInfo);
             return BuildQuery(buffer.WrittenSpan, options.MaxDepth);
         }
         finally
         {
-            buffer.Reset();
+            buffer.Reset(writer);
             _queryBuffer = buffer;
         }
     }
