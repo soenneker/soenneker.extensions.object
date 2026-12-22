@@ -8,6 +8,17 @@ namespace Soenneker.Extensions.Object.Tests;
 public class QueryStringTests
 {
     [Test]
+    public void ToQueryString_encodes_runs_between_long_plain_segments()
+    {
+        string plain = new string('a', 256);
+        string name = "!" + plain + " /?\u00e9" + plain + "&";
+        var model = new QueryModel { Name = name };
+
+        model.ToQueryString(QueryStringJsonContext.Default.QueryModel).Should()
+            .Be("?name%26key=" + Uri.EscapeDataString(name) + "&enabled=false&amount=0&explicitNull=");
+    }
+
+    [Test]
     public void ToQueryString_honors_metadata_and_escapes_names_and_values()
     {
         var model = new QueryModel { Name = "a & b+", Enabled = true, Amount = 12.5m, Values = [1, 2] };

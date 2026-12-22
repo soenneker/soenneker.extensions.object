@@ -123,17 +123,31 @@ public static partial class ObjectExtension
 
     private static void AppendEscaped(ref PooledStringBuilder builder, scoped ReadOnlySpan<byte> utf8)
     {
-        if (utf8.Length >= 16)
+        bool sawShortRun = false;
+        while (utf8.Length >= 16)
         {
             int count = utf8.IndexOfAnyExcept(_unreserved);
             if (count < 0)
                 count = utf8.Length;
+            if (count < 16 && sawShortRun)
+                break;
 
-            if (count >= 16)
+            if (count > 0)
             {
                 Ascii.ToUtf16(utf8[..count], builder.AppendSpan(count), out _);
                 utf8 = utf8[count..];
             }
+
+            if (utf8.IsEmpty)
+                return;
+
+            int reserved = utf8.IndexOfAny(_unreserved);
+            if (reserved < 0)
+                reserved = utf8.Length;
+            // Avoid repeated vector searches on short alternating runs.
+            sawShortRun = reserved < 16;
+            AppendEncoded(ref builder, utf8[..reserved]);
+            utf8 = utf8[reserved..];
         }
 
         const string hex = "0123456789ABCDEF";
@@ -144,6 +158,19 @@ public static partial class ObjectExtension
                 builder.Append(c);
             else
                 builder.Append('%', hex[b >> 4], hex[b & 15]);
+        }
+    }
+
+    private static void AppendEncoded(ref PooledStringBuilder builder, scoped ReadOnlySpan<byte> bytes)
+    {
+        const string hex = "0123456789ABCDEF";
+        Span<char> output = builder.AppendSpan(checked(bytes.Length * 3));
+        int index = 0;
+        foreach (byte b in bytes)
+        {
+            output[index++] = '%';
+            output[index++] = hex[b >> 4];
+            output[index++] = hex[b & 15];
         }
     }
 }
