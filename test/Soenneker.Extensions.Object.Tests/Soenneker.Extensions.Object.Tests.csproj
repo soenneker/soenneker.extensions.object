@@ -21,7 +21,7 @@
     <ItemGroup>
         <PackageReference Include="Soenneker.Dtos.StreetAddress" Version="11.0.564" />
         <PackageReference Include="Soenneker.Tests.Attributes.Local" Version="11.0.234" />
-        <PackageReference Include="Soenneker.Tests.Benchmark" Version="11.0.314" />
+        <PackageReference Include="Soenneker.Tests.Benchmark" Version="11.0.315" />
         <PackageReference Include="Soenneker.Tests.HostedUnit" Version="11.0.476" />
         <PackageReference Include="Soenneker.Utils.Test" Version="11.0.352" />
         <PackageReference Include="TUnit" Version="1.95.10" />
